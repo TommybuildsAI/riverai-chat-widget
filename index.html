@@ -1,0 +1,824 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>RiverAI Chat Widget</title>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+    <!-- Add marked.js for Markdown rendering -->
+    <script src="https://cdn.jsdelivr.net/npm/marked/marked.min.js"></script>
+    <style>
+        :root {
+            --primary: #00566B;
+            --primary-light: #007A8C;
+            --accent: #00A8B5;
+            --bg: #ffffff;
+            --text: #1a1a1a;
+            --gray: #9CA3AF;
+            --light-bg: #f8fafb;
+            --border: rgba(0, 86, 107, 0.1);
+        }
+
+        body {
+            font-family: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+            margin: 0;
+            padding: 0;
+            background: transparent;
+            height: 100vh;
+            overflow: hidden;
+        }
+
+        #chat-widget-container {
+            position: fixed;
+            bottom: 100px;
+            right: 20px;
+            width: 380px;
+            max-width: calc(100vw - 40px);
+            height: 620px;
+            max-height: calc(100vh - 120px);
+            background: var(--bg);
+            border-radius: 20px;
+            box-shadow: 0 20px 50px rgba(0, 86, 107, 0.25);
+            display: none;
+            flex-direction: column;
+            z-index: 1000;
+            border: 1px solid var(--border);
+            animation: slideUp 0.4s cubic-bezier(0.16, 1, 0.3, 1);
+            overflow: hidden;
+        }
+
+        @media (max-width: 480px) {
+            #chat-widget-container {
+                width: calc(100vw - 32px);
+                height: calc(100vh - 100px);
+                bottom: 90px;
+                border-radius: 20px;
+            }
+        }
+
+        #chat-widget-container.closing {
+            animation: slideDown 0.3s ease-out forwards;
+        }
+
+        @keyframes slideUp {
+            from { opacity: 0; transform: translateY(40px) scale(0.95); }
+            to { opacity: 1; transform: translateY(0) scale(1); }
+        }
+
+        @keyframes slideDown {
+            to { opacity: 0; transform: translateY(30px) scale(0.95); }
+        }
+
+        #chat-widget-header {
+            background: linear-gradient(135deg, var(--primary) 0%, var(--primary-light) 50%, var(--accent) 100%);
+            color: white;
+            padding: 24px;
+            border-radius: 20px 20px 0 0;
+            position: relative;
+            overflow: hidden;
+        }
+
+        #chat-widget-header::before {
+            content: '';
+            position: absolute;
+            inset: 0;
+            background: url('data:image/svg+xml,<svg width="100" height="100" xmlns="http://www.w3.org/2000/svg"><path d="M0,50 Q25,30 50,50 T100,50" stroke="rgba(255,255,255,0.05)" fill="none" stroke-width="3"/><path d="M0,65 Q25,45 50,65 T100,65" stroke="rgba(255,255,255,0.04)" fill="none" stroke-width="3"/></svg>');
+            opacity: 0.6;
+        }
+
+        #chat-widget-header-content {
+            display: flex;
+            align-items: center;
+            gap: 18px;
+            position: relative;
+            z-index: 1;
+        }
+
+        #chat-widget-logo {
+            height: 56px;
+            width: 56px;
+            border-radius: 12px;
+            object-fit: contain;
+            background: white;
+            padding: 8px;
+            filter: drop-shadow(0 2px 4px rgba(0,0,0,0.15));
+            display: flex;
+            align-items: center;
+            justify-content: center;
+        }
+
+        #chat-widget-title-main {
+            font-size: 18px;
+            font-weight: 700;
+            letter-spacing: -0.4px;
+        }
+
+        #chat-widget-title-sub {
+            font-size: 12px;
+            opacity: 0.9;
+            font-weight: 500;
+            letter-spacing: 0.4px;
+        }
+
+        #chat-widget-header-actions {
+            position: absolute;
+            right: 24px;
+            top: 24px;
+            display: flex;
+            gap: 12px;
+            z-index: 1;
+        }
+
+        #chat-widget-menu-btn, #chat-widget-close {
+            background: rgba(255,255,255,0.15);
+            width: 36px;
+            height: 36px;
+            border-radius: 50%;
+            color: white;
+            font-size: 18px;
+            border: none;
+            cursor: pointer;
+            transition: all 0.2s;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+        }
+
+        #chat-widget-menu-btn:hover, #chat-widget-close:hover {
+            background: rgba(255,255,255,0.3);
+            transform: scale(1.05);
+        }
+
+        #chat-widget-close:hover {
+            transform: rotate(90deg) scale(1.05);
+        }
+
+        /* Dropdown Menu */
+        #chat-widget-dropdown {
+            position: absolute;
+            top: 70px;
+            right: 24px;
+            background: white;
+            border-radius: 12px;
+            box-shadow: 0 10px 30px rgba(0,0,0,0.2);
+            width: 220px;
+            overflow: hidden;
+            display: none;
+            flex-direction: column;
+            z-index: 1000;
+        }
+
+        #chat-widget-dropdown.show {
+            display: flex;
+            animation: fadeIn 0.2s ease-out;
+        }
+
+        @keyframes fadeIn {
+            from { opacity: 0; transform: translateY(-8px); }
+            to { opacity: 1; transform: translateY(0); }
+        }
+
+        .dropdown-item {
+            padding: 14px 18px;
+            font-size: 14.5px;
+            cursor: pointer;
+            transition: background 0.2s;
+            color: var(--text);
+        }
+
+        .dropdown-item:hover {
+            background: var(--light-bg);
+        }
+
+        .dropdown-divider {
+            height: 1px;
+            background: var(--border);
+            margin: 4px 0;
+        }
+
+        .previous-chat-item {
+            font-size: 13.5px;
+            color: var(--gray);
+            padding-left: 28px;
+            position: relative;
+        }
+
+        .previous-chat-item::before {
+            content: '•';
+            position: absolute;
+            left: 16px;
+            color: var(--accent);
+        }
+
+        #chat-widget-body {
+            flex: 1;
+            padding: 20px;
+            overflow-y: auto;
+            background: linear-gradient(to bottom, #f8fafb, #ffffff);
+            display: flex;
+            flex-direction: column;
+            gap: 16px;
+        }
+
+        .message-container {
+            display: flex;
+            gap: 12px;
+            animation: fadeInUp 0.4s ease-out;
+            max-width: 85%;
+            align-self: flex-start;
+        }
+
+        .message-container.user {
+            align-self: flex-end;
+            flex-direction: row-reverse;
+        }
+
+        .message-container.user .message-bubble {
+            background: linear-gradient(135deg, var(--primary), var(--accent));
+            color: white;
+            border-bottom-right-radius: 4px;
+        }
+
+        .bot-avatar {
+            width: 40px;
+            height: 40px;
+            border-radius: 50%;
+            background: white;
+            padding: 2px;
+            flex-shrink: 0;
+            position: relative;
+            box-shadow: 0 2px 10px rgba(0,86,107,0.2);
+        }
+
+        .bot-avatar::after {
+            content: '';
+            position: absolute;
+            bottom: 4px;
+            right: 4px;
+            width: 10px;
+            height: 10px;
+            background: #4ade80;
+            border: 2px solid white;
+            border-radius: 50%;
+        }
+
+        .bot-avatar img {
+            width: 100%;
+            height: 100%;
+            border-radius: 50%;
+            object-fit: contain;
+        }
+
+        .message-bubble {
+            padding: 14px 18px;
+            border-radius: 18px;
+            font-size: 14.5px;
+            line-height: 1.6;
+            word-wrap: break-word;
+            box-shadow: 0 2px 8px rgba(0,0,0,0.08);
+            border: 1px solid var(--border);
+            background: white;
+            color: var(--text);
+            border-left: 4px solid var(--accent);
+            border-bottom-left-radius: 4px;
+        }
+
+        /* Enhanced Markdown Styles for Cleaner Rendering */
+        .message-bubble h1, .message-bubble h2, .message-bubble h3 {
+            margin: 16px 0 8px;
+            font-weight: 700;
+            color: var(--primary);
+        }
+        .message-bubble ul, .message-bubble ol {
+            margin: 12px 0 12px 20px;
+            padding-left: 20px;
+        }
+        .message-bubble li {
+            margin-bottom: 8px;
+        }
+        .message-bubble code {
+            background: #f1f5f9;
+            padding: 2px 6px;
+            border-radius: 4px;
+            font-family: 'Courier New', monospace;
+        }
+        .message-bubble pre {
+            background: #f1f5f9;
+            padding: 12px;
+            border-radius: 8px;
+            overflow-x: auto;
+            margin: 12px 0;
+        }
+        .message-bubble pre code {
+            background: transparent;
+            padding: 0;
+        }
+        .message-bubble a {
+            color: var(--accent);
+            text-decoration: underline;
+        }
+        .message-bubble blockquote {
+            border-left: 4px solid var(--accent);
+            padding-left: 12px;
+            margin: 12px 0;
+            color: var(--gray);
+        }
+        .message-bubble strong {
+            color: var(--primary);
+        }
+
+        #chat-widget-footer {
+            padding: 20px 24px 32px;
+            background: var(--bg);
+            border-top: 1px solid var(--border);
+        }
+
+        .input-wrapper {
+            position: relative;
+            width: 100%;
+        }
+
+        #chat-widget-input {
+            width: 100%;
+            min-height: 54px;
+            max-height: 140px;
+            padding: 14px 70px 14px 20px;
+            border: 2px solid rgba(0,86,107,0.2);
+            border-radius: 30px;
+            outline: none;
+            font-family: inherit;
+            font-size: 15px;
+            resize: none;
+            background: var(--light-bg);
+            transition: all 0.2s;
+            box-sizing: border-box;
+        }
+
+        #chat-widget-input:focus {
+            border-color: var(--accent);
+            background: white;
+            box-shadow: 0 0 0 4px rgba(0,168,181,0.12);
+        }
+
+        #chat-widget-send {
+            position: absolute;
+            right: 12px;
+            top: 50%;
+            transform: translateY(-50%);
+            width: 44px;
+            height: 44px;
+            background: white;
+            border-radius: 50%;
+            box-shadow: 0 4px 12px rgba(0,86,107,0.2);
+            transition: all 0.2s;
+        }
+
+        #chat-widget-send:hover {
+            transform: translateY(-50%) scale(1.1);
+        }
+
+        #chat-widget-send svg {
+            width: 22px;
+            height: 22px;
+            fill: var(--accent);
+            margin-left: 4px;
+        }
+
+        #chat-widget-button {
+            position: fixed;
+            bottom: 20px;
+            right: 20px;
+            width: 80px;
+            height: 80px;
+            background: linear-gradient(135deg, var(--primary), var(--primary-light), var(--accent));
+            border-radius: 50%;
+            box-shadow: 0 10px 30px rgba(0,86,107,0.4);
+            cursor: pointer;
+            z-index: 1001;
+            transition: all 0.3s cubic-bezier(0.16, 1, 0.3, 1);
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            padding: 0;
+            border: none;
+        }
+
+        #chat-widget-button:hover {
+            transform: scale(1.12) translateY(-6px);
+            box-shadow: 0 16px 40px rgba(0,86,107,0.5);
+        }
+
+        #chat-widget-button img {
+            width: 70%;
+            height: 70%;
+            object-fit: contain;
+            filter: brightness(0) invert(1);
+        }
+
+        #chat-popup-message {
+            position: fixed;
+            bottom: 110px;
+            right: 20px;
+            background: white;
+            color: var(--text);
+            padding: 14px 24px;
+            border-radius: 30px;
+            box-shadow: 0 10px 30px rgba(0,86,107,0.25);
+            font-size: 14.5px;
+            font-weight: 600;
+            border: 1px solid var(--border);
+            display: none;
+            align-items: center;
+            gap: 12px;
+            z-index: 999;
+            white-space: nowrap;
+            opacity: 0;
+            transform: translateY(20px) scale(0.9);
+            transition: opacity 0.4s cubic-bezier(0.16, 1, 0.3, 1), 
+                        transform 0.4s cubic-bezier(0.16, 1, 0.3, 1);
+            overflow: visible; /* Important for the hat to be visible */
+        }
+
+        #chat-popup-message.show {
+            display: flex;
+            opacity: 1;
+            transform: translateY(0) scale(1);
+        }
+
+        #chat-popup-message.hide {
+            opacity: 0;
+            transform: translateY(20px) scale(0.9);
+        }
+
+        #chat-popup-message::after {
+            content: '';
+            position: absolute;
+            bottom: -10px;
+            right: 30px;
+            border: 12px solid transparent;
+            border-top-color: white;
+        }
+
+        /* Christmas hat on the popup message */
+        #chat-popup-message .christmas-hat {
+            position: absolute;
+            top: -18px;
+            right: -8px;
+            width: 50px;
+            height: 50px;
+            background: url('https://i.imgur.com/dRLXnAj.png') no-repeat;
+            background-size: contain;
+            pointer-events: none;
+            z-index: 10;
+        }
+
+        #chat-popup-close {
+            background: none;
+            border: none;
+            font-size: 20px;
+            cursor: pointer;
+            color: white;
+            padding: 0;
+        }
+
+        @keyframes fadeInUp {
+            from { opacity: 0; transform: translateY(10px); }
+            to { opacity: 1; transform: translateY(0); }
+        }
+
+        .typing-indicator {
+            display: flex;
+            gap: 6px;
+            padding: 16px 20px;
+            background: white;
+            border-radius: 18px;
+            border-left: 4px solid var(--accent);
+            box-shadow: 0 2px 8px rgba(0,0,0,0.08);
+        }
+
+        .typing-indicator span {
+            width: 8px;
+            height: 8px;
+            background: #999;
+            border-radius: 50%;
+            animation: typing 1.4s infinite;
+        }
+
+        .typing-indicator span:nth-child(2) { animation-delay: 0.2s; }
+        .typing-indicator span:nth-child(3) { animation-delay: 0.4s; }
+
+        @keyframes typing {
+            0%, 60%, 100% { transform: translateY(0); }
+            30% { transform: translateY(-10px); }
+        }
+    </style>
+</head>
+<body>
+
+    <!-- Launcher Button -->
+    <button id="chat-widget-button" aria-label="Open RiverAI Chat">
+        <img src="https://riverai.dk/lovable-uploads/30fae26d-1d2a-4d7e-b6c4-cf618d0aa598.png" alt="RiverAI">
+    </button>
+
+    <!-- Popup Greeting -->
+    <div id="chat-popup-message" role="status" aria-live="polite">
+        <span>Need help? Let's chat! 💬</span>
+        <div class="christmas-hat"></div> <!-- Christmas hat added here -->
+        <button id="chat-popup-close" aria-label="Close">✕</button>
+    </div>
+
+    <!-- Main Widget -->
+    <div id="chat-widget-container" role="dialog" aria-labelledby="chat-widget-title-main">
+        <div id="chat-widget-header">
+            <div id="chat-widget-header-content">
+                <img id="chat-widget-logo" src="https://riverai.dk/lovable-uploads/30fae26d-1d2a-4d7e-b6c4-cf618d0aa598.png" alt="RiverAI">
+                <div>
+                    <div id="chat-widget-title-main">RiverAI</div>
+                    <div id="chat-widget-title-sub">AI Automation Experts</div>
+                </div>
+            </div>
+            <div id="chat-widget-header-actions">
+                <button id="chat-widget-menu-btn" aria-label="Menu">☰</button>
+                <button id="chat-widget-close" aria-label="Close chat">✕</button>
+            </div>
+        </div>
+
+        <!-- Dropdown Menu -->
+        <div id="chat-widget-dropdown">
+            <div class="dropdown-item" id="new-chat-option">🗨️ Start New Chat</div>
+            <div class="dropdown-divider"></div>
+            <div class="dropdown-item"><strong>Previous Chats</strong></div>
+            <div id="previous-chats-list">
+                <!-- Filled dynamically -->
+                <div class="previous-chat-item">No previous chats yet</div>
+            </div>
+        </div>
+
+        <div id="chat-widget-body">
+            <!-- Welcome Message (default) -->
+            <div class="message-container">
+                <div class="bot-avatar">
+                    <img src="https://riverai.dk/lovable-uploads/30fae26d-1d2a-4d7e-b6c4-cf618d0aa598.png" alt="">
+                </div>
+                <div class="message-bubble">
+                    <strong>Hey there! 👋</strong><br>
+                    Welcome to RiverAI. We're here to help you automate your sales processes and save valuable time. Whether you need help with AI automation, workflow optimization, or just have questions about our services — we're ready to assist.<br><br>
+                    How can we help you today?
+                </div>
+            </div>
+        </div>
+
+        <div id="chat-widget-footer">
+            <div class="input-wrapper">
+                <textarea id="chat-widget-input" placeholder="Type your message..." rows="1" aria-label="Message input"></textarea>
+                <button id="chat-widget-send" aria-label="Send message">
+                    <svg viewBox="0 0 24 24">
+                        <path d="M2 21l21-9L2 3v7l15 2-15 2v7z" fill="currentColor"/>
+                    </svg>
+                </button>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        // === N8N WEBHOOK URL ===
+        window.ChatWidgetConfig = {
+            webhook: {
+                url: 'https://n8n.srv1183938.hstgr.cloud/webhook/3c15a807-332a-4c6b-ad9c-a00ca786bb13/chat'
+            }
+        };
+
+        const widget = document.getElementById('chat-widget-container');
+        const button = document.getElementById('chat-widget-button');
+        const popup = document.getElementById('chat-popup-message');
+        const menuBtn = document.getElementById('chat-widget-menu-btn');
+        const dropdown = document.getElementById('chat-widget-dropdown');
+        const newChatOption = document.getElementById('new-chat-option');
+        const previousChatsList = document.getElementById('previous-chats-list');
+        const closeBtn = document.getElementById('chat-widget-close');
+        const sendBtn = document.getElementById('chat-widget-send');
+        const input = document.getElementById('chat-widget-input');
+        const body = document.getElementById('chat-widget-body');
+
+        let currentSessionId = null;
+
+        // Load or create session
+        function getCurrentSession() {
+            currentSessionId = sessionStorage.getItem('riveraiCurrentChatId') ||
+                'chat_' + Date.now() + '_' + Math.random().toString(36).substr(2,9);
+            sessionStorage.setItem('riveraiCurrentChatId', currentSessionId);
+            loadConversation(currentSessionId);
+            updatePreviousChatsList();
+        }
+
+        // Load conversation from sessionStorage
+        function loadConversation(sessionId) {
+            const saved = sessionStorage.getItem('riveraiChat_' + sessionId);
+            body.innerHTML = '';
+            if (saved) {
+                body.innerHTML = saved;
+            } else {
+                // Default welcome message
+                addWelcomeMessage();
+            }
+            body.scrollTop = body.scrollHeight;
+        }
+
+        // Save current conversation
+        function saveConversation() {
+            if (currentSessionId) {
+                sessionStorage.setItem('riveraiChat_' + currentSessionId, body.innerHTML);
+            }
+        }
+
+        // Add welcome message
+        function addWelcomeMessage() {
+            const welcome = document.createElement('div');
+            welcome.className = 'message-container';
+            welcome.innerHTML = `
+                <div class="bot-avatar">
+                    <img src="https://riverai.dk/lovable-uploads/30fae26d-1d2a-4d7e-b6c4-cf618d0aa598.png" alt="">
+                </div>
+                <div class="message-bubble">
+                    <strong>Hey there! 👋</strong><br>
+                    Welcome to RiverAI. We're here to help you automate your sales processes and save valuable time. Whether you need help with AI automation, workflow optimization, or just have questions about our services — we're ready to assist.<br><br>
+                    How can we help you today?
+                </div>
+            `;
+            body.appendChild(welcome);
+        }
+
+        // Update previous chats list
+        function updatePreviousChatsList() {
+            previousChatsList.innerHTML = '';
+            const keys = Object.keys(sessionStorage).filter(k => k.startsWith('riveraiChat_') && k !== 'riveraiChat_' + currentSessionId);
+            if (keys.length === 0) {
+                previousChatsList.innerHTML = '<div class="previous-chat-item">No previous chats yet</div>';
+                return;
+            }
+            keys.sort((a,b) => b.localeCompare(a)); // newest first
+            keys.forEach(key => {
+                const sessionId = key.replace('riveraiChat_', '');
+                const item = document.createElement('div');
+                item.className = 'previous-chat-item dropdown-item';
+                item.textContent = sessionId.substring(0, 12) + '...';
+                item.onclick = () => {
+                    currentSessionId = sessionId;
+                    sessionStorage.setItem('riveraiCurrentChatId', currentSessionId);
+                    loadConversation(currentSessionId);
+                    dropdown.classList.remove('show');
+                    updatePreviousChatsList();
+                };
+                previousChatsList.appendChild(item);
+            });
+        }
+
+        // Auto-resize textarea
+        input.addEventListener('input', function() {
+            this.style.height = 'auto';
+            this.style.height = (this.scrollHeight) + 'px';
+        });
+
+        // Open widget
+        button.onclick = () => {
+            widget.style.display = 'flex';
+            button.style.display = 'none';
+            popup.classList.add('hide');
+            setTimeout(() => {
+                popup.style.display = 'none';
+                popup.classList.remove('hide', 'show');
+            }, 400);
+            getCurrentSession();
+            setTimeout(() => input.focus(), 300);
+        };
+
+        // Close widget
+        function closeWidget() {
+            saveConversation();
+            widget.classList.add('closing');
+            setTimeout(() => {
+                widget.style.display = 'none';
+                widget.classList.remove('closing');
+                button.style.display = 'flex';
+                setTimeout(() => {
+                    popup.style.display = 'flex';
+                    setTimeout(() => popup.classList.add('show'), 50);
+                }, 1500);
+            }, 300);
+        }
+
+        closeBtn.onclick = closeWidget;
+
+        // Menu toggle
+        menuBtn.onclick = (e) => {
+            e.stopPropagation();
+            dropdown.classList.toggle('show');
+        };
+
+        // Close dropdown when clicking outside
+        document.addEventListener('click', () => {
+            dropdown.classList.remove('show');
+        });
+
+        dropdown.onclick = (e) => e.stopPropagation();
+
+        // New chat
+        newChatOption.onclick = () => {
+            saveConversation();
+            currentSessionId = 'chat_' + Date.now() + '_' + Math.random().toString(36).substr(2,9);
+            sessionStorage.setItem('riveraiCurrentChatId', currentSessionId);
+            body.innerHTML = '';
+            addWelcomeMessage();
+            updatePreviousChatsList();
+            dropdown.classList.remove('show');
+            input.focus();
+        };
+
+        // Popup with smooth animation
+        document.getElementById('chat-popup-close').onclick = () => {
+            popup.classList.add('hide');
+            setTimeout(() => {
+                popup.style.display = 'none';
+                popup.classList.remove('hide');
+            }, 400);
+        };
+        
+        setTimeout(() => {
+            popup.style.display = 'flex';
+            setTimeout(() => popup.classList.add('show'), 50);
+        }, 1000);
+
+        // Send message
+        async function sendMessage() {
+            const msg = input.value.trim();
+            if (!msg) return;
+
+            addMessage(msg, 'user');
+            input.value = '';
+            input.style.height = 'auto';
+
+            const typing = document.createElement('div');
+            typing.className = 'message-container';
+            typing.innerHTML = `
+                <div class="bot-avatar">
+                    <img src="https://riverai.dk/lovable-uploads/30fae26d-1d2a-4d7e-b6c4-cf618d0aa598.png" alt="">
+                </div>
+                <div class="typing-indicator">
+                    <span></span><span></span><span></span>
+                </div>
+            `;
+            body.appendChild(typing);
+            body.scrollTop = body.scrollHeight;
+
+            try {
+                const res = await fetch(window.ChatWidgetConfig.webhook.url, {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ sessionId: currentSessionId, chatInput: msg })
+                });
+
+                const data = await res.json();
+                body.removeChild(typing);
+
+                let text = data.output || "Thanks! I'll get back to you soon.";
+                text = text.replace(/\\n/g, '\n').replace(/\*\*(.*?)\*\*/g, '<strong>$1</strong>'); // Basic replace for compatibility
+                addMessage(text, 'bot');
+                saveConversation();
+            } catch (err) {
+                body.removeChild(typing);
+                addMessage("Sorry, I'm having trouble connecting. Please try again!", 'bot');
+            }
+        }
+
+        function addMessage(text, type) {
+            const container = document.createElement('div');
+            container.className = `message-container ${type}`;
+            
+            if (type === 'user') {
+                container.innerHTML = `<div class="message-bubble">${text}</div>`;
+            } else {
+                // Render markdown for bot responses
+                const htmlText = marked.parse(text, { breaks: true });
+                container.innerHTML = `
+                    <div class="bot-avatar">
+                        <img src="https://riverai.dk/lovable-uploads/30fae26d-1d2a-4d7e-b6c4-cf618d0aa598.png" alt="">
+                    </div>
+                    <div class="message-bubble">${htmlText}</div>
+                `;
+            }
+            
+            body.appendChild(container);
+            body.scrollTop = body.scrollHeight;
+        }
+
+        input.addEventListener('keydown', e => {
+            if (e.key === 'Enter' && !e.shiftKey) {
+                e.preventDefault();
+                sendMessage();
+            }
+        });
+
+        sendBtn.onclick = sendMessage;
+    </script>
+</body>
+</html>
